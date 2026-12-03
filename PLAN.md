@@ -1,6 +1,6 @@
 # ftmsLedger implementation plan
 
-Status: planning only. No application code is scaffolded yet.
+Status: the MVP, Next, Control, and Later phases are implemented, except the proprietary-protocol fallbacks (FitShow `FFF0`, WalkingPad `FE00`, KingSmith `0x1234`), which by this plan's own rule wait for a pad that needs them and a recorded GATT table. Everything that touches the real belt is unverified until the checklists in [13.3](#133-real-device-checklist-nrf-connect-then-the-app) and [13.5](#135-control-bring-up-checklist) are done; the Settings control toggle still ships off. HealthKit, the App Group widgets, Strava, and the Live Activity are exercised from a build signed in Xcode.
 
 This revision replaces the Expo plan. **ftmsLedger** (that casing in every user-visible string, type name, and comment) is a native SwiftUI app for iPhone and iPad. It logs kilometres, time, speed, and incline from an under-desk walking pad over Bluetooth Low Energy, using the Bluetooth SIG Fitness Machine Service, so the owner can keep her km without a vendor app.
 
@@ -708,10 +708,10 @@ Let `device` be the 24-bit metres, when the flag is set.
 Speed integration, in integers:
 
 ```
-deltaMillimetres = speedCentiKmh * dtMs / 36
+deltaMillimetres = speedCentiKmh * dtMs / 360
 ```
 
-because `0.01 km/h × dtMs / 1000 × 1000 m/km / 3600 s/h`, scaled to millimetres, simplifies to `speedCentiKmh * dtMs / 36`. Carry the division remainder into the next sample. Add to the session metres when the millimetre accumulator crosses 1000.
+because `0.01 km/h × dtMs / 1000 × 1000 m/km / 3600 s/h`, scaled to millimetres (× 1000), simplifies to `speedCentiKmh * dtMs / 360`. (An earlier revision printed `/ 36`, which is tenths of a millimetre.) Carry the division remainder into the next sample. A gap longer than the 3000 ms clamp integrates nothing; only the pad's counter can recover those metres. Add to the session metres when the millimetre accumulator crosses 1000.
 
 `distanceSource` on the session is `device`, `integrated`, or `mixed`.
 
@@ -928,7 +928,7 @@ Copy is specific. Bluetooth is how the phone reads the pad. The app does not use
 - [ ] `NSBluetoothAlwaysUsageDescription`: "ftmsLedger uses Bluetooth to read distance, speed, incline, and time from your walking pad."
 - [ ] When the Control phase ships, that string becomes "ftmsLedger uses Bluetooth to read your walking pad and, if you turn control on, to start, stop, and set its speed and incline."
 - [ ] `CFBundleDisplayName`: `ftmsLedger`.
-- [ ] `UIBackgroundModes` does not include `bluetooth-central` in the MVP. The mode is useful once the phone is locked or in a pocket, and it waits for the restoration milestone. The Y5 usually accepts one central, so a suspended app and the official app holding the link look the same to the owner; the empty state already says to close the other app.
+- [x] `UIBackgroundModes` includes `bluetooth-central`, added in the same change as best-effort state restoration (the Later phase). Before that change it was absent: The mode is useful once the phone is locked or in a pocket, and it waits for the restoration milestone. The Y5 usually accepts one central, so a suspended app and the official app holding the link look the same to the owner; the empty state already says to close the other app.
 
 The system prompt appears when `CBCentralManager` is created on the onboarding find page.
 
@@ -980,7 +980,7 @@ There is no Android foreground service in this plan. The product is the iPhone a
 - [ ] Control-point encode and decode for opcodes `0x00`, `0x02`, `0x03`, `0x07`, and `0x08`, and result codes `0x01` through `0x05`.
 - [ ] A target outside the supplied range is refused. The published Y5 fallback (1.00–10.00 km/h, 0.0–15.0%) is applied only when the caller passes it explicitly.
 
-`Fixtures/y5-2026-12-03.txt` is those 81 payloads, one per line, taken from the nRF Connect log dated 3 December 2026. The research decoder `ftms_decode.py` (`decode_2acd`) is the flag walk the fixture was checked with. It is not a source file of the app. Swift `TreadmillData` implements that walk, with the `0x7FFF` sentinel rather than the script's −32768.
+`Fixtures/y5-2026-12-03.txt` is those 81 payloads, one per line, taken from the nRF Connect log dated 3 December 2026. The raw log was not in the repository when `FTMSKit` was scaffolded, so the committed file is a reconstructed stand-in: line 1 is the payload quoted in [The owner's pad](#810-the-owners-pad-captured-3-december-2026), and the other 80 lines were rebuilt from the facts recorded there. Its header says so. Replace it with the printed payloads and regenerate `Y5Capture.swift`; `Y5CaptureTests` fails while the two differ. The research decoder `ftms_decode.py` (`decode_2acd`) is the flag walk the fixture was checked with. It is not a source file of the app. Swift `TreadmillData` implements that walk, with the `0x7FFF` sentinel rather than the script's −32768.
 
 ### 13.2 App tests
 
@@ -1023,9 +1023,13 @@ For a different pad the full list starts from the top, including "does `0x1826` 
 - [ ] The Y5 replay shows 0.06 km and an unverified 0% incline, not the pad's absolute counters.
 - [ ] The three previews render for every screen.
 
+In the app, Settings → Walking Pad → Pad Check shows each read above as it arrives (feature masks decoded, both ranges, Device Information, Training Status, every `0x2ADA` notification, the incline field's range this connection), keeps the by-eye items on the pad, and records everything to a file in the fixture format (`HH:MM:SS.mmm UUID HEX`, `>` for a write the phone sent). `CaptureFile` in `FTMSKit` reads that format and the December two-column one, and any recording can be replayed as a practice walk.
+
 ### 13.5 Control bring-up checklist
 
 This is the Control phase, after 13.3. The owner is off the belt for the first Start. The order and the safety rules are [Control Point](#89-control-point-0x2ad9).
+
+The app walks this list in Settings → Walking Pad → Control Bring-Up. Control is live only while that screen is open, each step sends one procedure, and the screen logs every write and indication. Marking it passed sets `controlVerified` on the pad, which is what makes the Belt Control toggle available in Settings.
 
 - [ ] Indications enabled on `0x2AD9`, notifications on `0x2ADA`, ranges already read.
 - [ ] Request Control returns success.
@@ -1044,7 +1048,7 @@ This is the Control phase, after 13.3. The owner is off the belt for the first S
 - [ ] Export happens when the owner taps Share. The share sheet is the system's.
 - [ ] Apple Health writes happen only after an explicit toggle, and only for walks completed after the toggle. Existing walks are written in bulk only if the owner asks.
 - [ ] Strava is the exception to "no account", and it is off. The token lives in the Keychain. Disconnect deletes the token. Failed uploads stay on the phone.
-- [ ] Logs that contain raw GATT bytes exist only in debug builds.
+- [ ] Logs that contain raw GATT bytes exist only in debug builds. The one exception is a pad recording the owner starts by hand in Settings → Walking Pad → Pad Check: it is written to the app's Documents in the fixture format and leaves the phone only through the share sheet.
 
 ## 15. Commit conventions
 
@@ -1074,7 +1078,7 @@ A SwiftData schema change is its own `feat(store)` commit, and it only adds a ne
 
 ## 16. Continuous integration
 
-The workflow file is `.github/workflows/build-unsigned-ios.yml`, named **Build unsigned iOS**. It is added when the Xcode project exists. This plan describes it and does not add the YAML yet.
+The workflow file is `.github/workflows/build-unsigned-ios.yml`, named **Build unsigned iOS**. It was added with the Xcode project.
 
 It is the LocalScale workflow ([`.github/workflows/build-unsigned-ios.yml`](https://github.com/andreazllin/localscale-app/blob/main/.github/workflows/build-unsigned-ios.yml)), which itself follows the unsigned archive in [widgets-atelier-app](https://github.com/open-atelier/widgets-atelier-app/blob/main/.github/workflows/build-unsigned-ios.yml), retargeted at ftmsLedger. It requests `contents: read`. It uses no secrets, no signing certificate, no provisioning profile, and no TestFlight upload. It does not create a GitHub Release. The artifact is the point.
 
@@ -1125,11 +1129,11 @@ Name: Build unsigned IPA. Runner: `macos-26`. Timeout: 60 minutes. `DEVELOPER_DI
    - `-destination "generic/platform=iOS"`
    - `-archivePath "$RUNNER_TEMP/ftmsLedger.xcarchive"`
    - the same four signing overrides
-   - `PRODUCT_BUNDLE_IDENTIFIER=gh.it.andrealin.ftmsledger`
+   - `APP_BUNDLE_ID=gh.it.andrealin.ftmsledger`. Every bundle id in `project.yml` derives from `APP_BUNDLE_ID` (the widget is `$(APP_BUNDLE_ID).widgets`, the App Group `group.$(APP_BUNDLE_ID)`). A command-line `PRODUCT_BUNDLE_IDENTIFIER` override would give the extension the app's own id and break the archive.
 7. **Package the IPA.** Expect exactly one `.app` under `Products/Applications`. `codesign -d` on that app must fail, which means the app is unsigned; if the command succeeds, fail the job. Read `CFBundleIdentifier` with `PlistBuddy` and require `gh.it.andrealin.ftmsledger`. Name the file `ftmsLedger-<shortsha>-unsigned.ipa`, where the short sha is `git rev-parse --short HEAD`. Copy the app into `Payload/` with `ditto`, then zip that directory with `ditto -c -k --sequesterRsrc --keepParent`.
 8. **Upload** with `actions/upload-artifact@v4`. The artifact name is the IPA filename. `if-no-files-found` is `error`.
 
-Once the Widget extension exists, the package step also checks `PlugIns`: exactly one `.appex`, bundle id `gh.it.andrealin.ftmsledger.widgets`, extension point `com.apple.widgetkit-extension`. That check is the one widgets-atelier uses so a widget-less archive cannot pass quietly. It is added in the same commit as the extension target. Until then the archive contains the app only.
+The package step also checks `PlugIns`: exactly one `.appex`, bundle id `gh.it.andrealin.ftmsledger.widgets`, extension point `com.apple.widgetkit-extension`. That check is the one widgets-atelier uses so a widget-less archive cannot pass quietly.
 
 ### 16.4 What the unsigned IPA can and cannot do
 
