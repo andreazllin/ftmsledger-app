@@ -1,0 +1,16 @@
+.DS_Store
+.build/
+.swiftpm/
+Packages/*/.build/
+Packages/*/.swiftpm/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcworkspace/xcuserdata/
+__pycache__/
+*.pyc
+.idea/
+build/
+*.ipa

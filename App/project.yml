@@ -1,0 +1,125 @@
+name: ftmsLedger
+options:
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  SWIFT_VERSION: "6.0"
+  SWIFT_STRICT_CONCURRENCY: complete
+  IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+  # Every bundle id, the App Group, and the widget id derive from this, so the
+  # unsigned Actions archive overrides one setting: APP_BUNDLE_ID=gh.it.andrealin.ftmsledger.
+  APP_BUNDLE_ID: it.andrealin.ftmsledger
+  APP_GROUP_ID: group.$(APP_BUNDLE_ID)
+  MARKETING_VERSION: "0.2.0"
+  CURRENT_PROJECT_VERSION: "1"
+packages:
+  FTMSKit:
+    path: ../Packages/FTMSKit
+targets:
+  ftmsLedger:
+    type: application
+    platform: iOS
+    sources:
+      - path: ftmsLedger
+        excludes:
+          - Info.plist
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
+        PRODUCT_NAME: ftmsLedger
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_FILE: ftmsLedger/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: ftmsLedger/ftmsLedger.entitlements
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_PREVIEWS: YES
+    dependencies:
+      - package: FTMSKit
+        product: FTMSKit
+      - target: ftmsLedgerWidgets
+        embed: true
+      - sdk: HealthKit.framework
+      - sdk: ActivityKit.framework
+      - sdk: WidgetKit.framework
+      - sdk: AuthenticationServices.framework
+  ftmsLedgerWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ftmsLedgerWidgets
+        excludes:
+          - Info.plist
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).widgets
+        PRODUCT_NAME: ftmsLedgerWidgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_FILE: ftmsLedgerWidgets/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: ftmsLedgerWidgets/ftmsLedgerWidgets.entitlements
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+      - sdk: ActivityKit.framework
+  ftmsLedgerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ftmsLedgerTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/ftmsLedger.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/ftmsLedger"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        CODE_SIGN_STYLE: Automatic
+    dependencies:
+      - target: ftmsLedger
+      - package: FTMSKit
+        product: FTMSKit
+  ftmsLedgerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: ftmsLedgerUITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ftmsLedger
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        CODE_SIGN_STYLE: Automatic
+    dependencies:
+      - target: ftmsLedger
+schemes:
+  ftmsLedger:
+    build:
+      targets:
+        ftmsLedger: all
+        ftmsLedgerWidgets: all
+        ftmsLedgerTests: [test]
+        ftmsLedgerUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - ftmsLedgerTests
+        - ftmsLedgerUITests
+    archive:
+      config: Release
